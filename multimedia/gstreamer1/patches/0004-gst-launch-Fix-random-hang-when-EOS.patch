@@ -1,0 +1,83 @@
+From 55ca02186d17cf6aadc64ec02b2252f2ae39d214 Mon Sep 17 00:00:00 2001
+From: Jeffy Chen <jeffy.chen@rock-chips.com>
+Date: Tue, 15 Dec 2026 17:44:58 +0800
+Subject: [PATCH] gst-launch: Fix random hang when EOS
+
+Wait for the pipeline's GST_MESSAGE_ASYNC_DONE before transitioning from
+initial PAUSED to PLAYING when prerolling was async. Scope clearing of
+pending_async_done to the pipeline and preserve prerolled, buffering,
+and in_progress guards.
+
+Upstream: Pending
+Signed-off-by: Jeffy Chen <jeffy.chen@rock-chips.com>
+---
+ tools/gst-launch.c | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/tools/gst-launch.c b/tools/gst-launch.c
+index a48396a..187d25c 100644
+--- a/tools/gst-launch.c
++++ b/tools/gst-launch.c
+@@ -83,6 +83,7 @@ static gchar **exclude_args = NULL;
+ static gchar *prog_name = NULL;
+ 
+ /* pipeline status */
++static gboolean pending_async_done = FALSE;
+ static gboolean is_live = FALSE;
+ static gboolean buffering = FALSE;
+ static LaunchExitCode last_launch_code = LEC_NO_ERROR;
+@@ -760,12 +761,26 @@ bus_handler (GstBus * bus, GstMessage * message, gpointer data)
+             PRINT (_("Prerolled, waiting for progress to finish...\n"));
+             break;
+           }
++          if (pending_async_done) {
++            PRINT (_("Prerolled, waiting for async message to finish...\n"));
++            break;
++          }
+ 
+           do_initial_play (pipeline);
+         }
+         /* else not an interesting message */
+         break;
+       }
++      case GST_MESSAGE_ASYNC_DONE:
++      {
++        if (GST_MESSAGE_SRC (message) == GST_OBJECT_CAST (pipeline)) {
++          pending_async_done = FALSE;
++          if (prerolled && !buffering && !in_progress &&
++              target_state == GST_STATE_PAUSED)
++            do_initial_play (pipeline);
++        }
++        break;
++      }
+       case GST_MESSAGE_BUFFERING:{
+         gint percent;
+ 
+@@ -781,6 +796,10 @@ bus_handler (GstBus * bus, GstMessage * message, gpointer data)
+           buffering = FALSE;
+ 
+           if (target_state == GST_STATE_PAUSED) {
++            if (pending_async_done) {
++              PRINT (_("Prerolled, waiting for async message to finish...\n"));
++              break;
++            }
+             do_initial_play (pipeline);
+             break;
+           }
+@@ -879,6 +898,8 @@ bus_handler (GstBus * bus, GstMessage * message, gpointer data)
+         g_free (text);
+ 
+         if (!in_progress && prerolled && target_state == GST_STATE_PAUSED) {
++          if (pending_async_done)
++            break;
+           do_initial_play (pipeline);
+         }
+         break;
+@@ -1314,6 +1335,7 @@ real_main (int argc, char *argv[])
+       break;
+     case GST_STATE_CHANGE_ASYNC:
+       PRINT (_("Pipeline is PREROLLING ...\n"));
++      pending_async_done = TRUE;
+       break;
+     default:
+       break;

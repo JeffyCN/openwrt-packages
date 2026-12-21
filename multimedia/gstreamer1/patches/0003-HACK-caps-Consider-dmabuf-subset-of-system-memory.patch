@@ -1,0 +1,144 @@
+From 15104f008c5b531405e399105beabdac1ffe8c3f Mon Sep 17 00:00:00 2001
+From: Jeffy Chen <jeffy.chen@rock-chips.com>
+Date: Tue, 15 Dec 2026 17:44:58 +0800
+Subject: [PATCH] HACK: caps: Consider dmabuf subset of system memory
+
+Treat memory:DMABuf caps features as compatible with memory:SystemMemory
+for Rockchip dmabuf pipelines. Avoid copying GstCapsFeatures on the
+common non-DMABuf fast path, keep gst_caps_is_subset_structure_full()
+consistent with gst_caps_is_subset(), and avoid redundant retries.
+
+Upstream: Inappropriate [Rockchip specific]
+Signed-off-by: Jeffy Chen <jeffy.chen@rock-chips.com>
+---
+ gst/gstcaps.c | 82 ++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 78 insertions(+), 4 deletions(-)
+
+diff --git a/gst/gstcaps.c b/gst/gstcaps.c
+index 86939e5..f8a3ad2 100644
+--- a/gst/gstcaps.c
++++ b/gst/gstcaps.c
+@@ -126,6 +126,62 @@ typedef struct _GstCapsImpl
+ /* lock to protect multiple invocations of static caps to caps conversion */
+ G_LOCK_DEFINE_STATIC (static_caps_lock);
+ 
++#ifndef GST_CAPS_FEATURE_MEMORY_DMABUF
++#define GST_CAPS_FEATURE_MEMORY_DMABUF "memory:DMABuf"
++#endif
++
++static inline gboolean
++gst_caps_features_has_dmabuf (const GstCapsFeatures * features)
++{
++  return features != NULL && !gst_caps_features_is_any (features) &&
++      gst_caps_features_contains (features, GST_CAPS_FEATURE_MEMORY_DMABUF);
++}
++
++/* HACK: dma memory would likely provide system memory through mmap */
++static gboolean
++gst_caps_features_equal_or_dma_compat (const GstCapsFeatures * f1,
++    const GstCapsFeatures * f2, gboolean allow_f1_drop, gboolean allow_f2_drop)
++{
++  if (gst_caps_features_is_equal (f1, f2))
++    return TRUE;
++
++  if (allow_f1_drop && gst_caps_features_has_dmabuf (f1)) {
++    GstCapsFeatures *c1 = gst_caps_features_copy (f1);
++    gboolean eq;
++
++    gst_caps_features_remove (c1, GST_CAPS_FEATURE_MEMORY_DMABUF);
++    gst_caps_features_add (c1, GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY);
++    eq = gst_caps_features_is_equal (c1, f2);
++    gst_caps_features_free (c1);
++    if (eq)
++      return TRUE;
++  }
++
++  if (allow_f2_drop && gst_caps_features_has_dmabuf (f2)) {
++    GstCapsFeatures *c2 = gst_caps_features_copy (f2);
++    gboolean eq;
++
++    gst_caps_features_remove (c2, GST_CAPS_FEATURE_MEMORY_DMABUF);
++    gst_caps_features_add (c2, GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY);
++    eq = gst_caps_features_is_equal (f1, c2);
++    gst_caps_features_free (c2);
++    if (eq)
++      return TRUE;
++  }
++
++  return FALSE;
++}
++
++static GstCapsFeatures *
++gst_caps_features_copy_drop_dma (const GstCapsFeatures * features)
++{
++  GstCapsFeatures *copy = gst_caps_features_copy (features);
++
++  gst_caps_features_remove (copy, GST_CAPS_FEATURE_MEMORY_DMABUF);
++  gst_caps_features_add (copy, GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY);
++  return copy;
++}
++
+ static void gst_caps_transform_to_string (const GValue * src_value,
+     GValue * dest_value);
+ static void gst_value_set_may_be_leaked (const GValue * value);
+@@ -1750,7 +1806,7 @@ gst_caps_is_subset (const GstCaps * subset, const GstCaps * superset)
+       if (!f2)
+         f2 = GST_CAPS_FEATURES_MEMORY_SYSTEM_MEMORY;
+       if ((!gst_caps_features_is_any (f1) || gst_caps_features_is_any (f2)) &&
+-          gst_caps_features_is_equal (f1, f2)
++          gst_caps_features_equal_or_dma_compat (f1, f2, TRUE, FALSE)
+           && gst_structure_is_subset (s1, s2)) {
+         /* If we found a superset, continue with the next
+          * subset structure */
+@@ -1843,7 +1899,7 @@ gst_caps_is_subset_structure_full (const GstCaps * caps,
+     if (!f)
+       f = GST_CAPS_FEATURES_MEMORY_SYSTEM_MEMORY;
+     if ((!gst_caps_features_is_any (features) || gst_caps_features_is_any (f))
+-        && gst_caps_features_is_equal (features, f)
++        && gst_caps_features_equal_or_dma_compat (features, f, TRUE, FALSE)
+         && gst_structure_is_subset (structure, s)) {
+       /* If we found a superset return TRUE */
+       return TRUE;
+@@ -2000,8 +2056,8 @@ gst_caps_can_intersect (const GstCaps * caps1, const GstCaps * caps2)
+       features2 = gst_caps_get_features_unchecked (caps2, k);
+       if (!features2)
+         features2 = GST_CAPS_FEATURES_MEMORY_SYSTEM_MEMORY;
+-      if (gst_caps_features_is_equal (features1, features2) &&
+-          gst_structure_can_intersect (struct1, struct2)) {
++      if (gst_caps_features_equal_or_dma_compat (features1, features2,
++              TRUE, TRUE) && gst_structure_can_intersect (struct1, struct2)) {
+         return TRUE;
+       }
+       /* move down left */
+@@ -2075,6 +2131,15 @@ gst_caps_intersect_zig_zag (GstCaps * caps1, GstCaps * caps2)
+                 gst_caps_merge_structure_full (dest, istruct,
+                 gst_caps_features_copy_conditional (features1));
+         }
++      } else if (gst_caps_features_equal_or_dma_compat (features1, features2,
++              TRUE, TRUE)) {
++        istruct = gst_structure_intersect (struct1, struct2);
++        if (istruct) {
++          GstCapsFeatures *ifeat = gst_caps_features_has_dmabuf (features1) ?
++              gst_caps_features_copy_drop_dma (features1) :
++              gst_caps_features_copy_drop_dma (features2);
++          dest = gst_caps_merge_structure_full (dest, istruct, ifeat);
++        }
+       }
+       /* move down left */
+       k++;
+@@ -2136,6 +2201,15 @@ gst_caps_intersect_first (GstCaps * caps1, GstCaps * caps2)
+                 gst_caps_merge_structure_full (dest, istruct,
+                 gst_caps_features_copy_conditional (features1));
+         }
++      } else if (gst_caps_features_equal_or_dma_compat (features1, features2,
++              TRUE, TRUE)) {
++        istruct = gst_structure_intersect (struct1, struct2);
++        if (istruct) {
++          GstCapsFeatures *ifeat = gst_caps_features_has_dmabuf (features1) ?
++              gst_caps_features_copy_drop_dma (features1) :
++              gst_caps_features_copy_drop_dma (features2);
++          dest = gst_caps_merge_structure_full (dest, istruct, ifeat);
++        }
+       }
+     }
+   }

@@ -1,0 +1,88 @@
+From 1da1c3bfd5c872571f91a118db1db727dd4071e6 Mon Sep 17 00:00:00 2001
+From: Jeffy Chen <jeffy.chen@rock-chips.com>
+Date: Wed, 16 Dec 2026 17:35:21 +0800
+Subject: [PATCH] autodetect: Add preferred for autovideosink/autoaudiosink
+
+Allow selecting a preferred sink via AUTOAUDIOSINK_PREFERRED or
+AUTOVIDEOSINK_PREFERRED environment variables, duplicating the
+environment string and freeing it on dispose to avoid caching a raw
+g_getenv() pointer.
+
+Upstream: Inappropriate [Rockchip specific]
+Signed-off-by: Jeffy Chen <jeffy.chen@rock-chips.com>
+---
+ gst/autodetect/gstautoaudiosink.c |  1 +
+ gst/autodetect/gstautodetect.c    | 15 +++++++++++++++
+ gst/autodetect/gstautodetect.h    |  1 +
+ gst/autodetect/gstautovideosink.c |  1 +
+ 4 files changed, 18 insertions(+)
+
+diff --git a/gst/autodetect/gstautoaudiosink.c b/gst/autodetect/gstautoaudiosink.c
+index 5c18972..d62f61f 100644
+--- a/gst/autodetect/gstautoaudiosink.c
++++ b/gst/autodetect/gstautoaudiosink.c
+@@ -99,6 +99,7 @@ gst_auto_audio_sink_init (GstAutoAudioSink * sink)
+ 
+   autodetect->media_klass = "Audio";
+   autodetect->flag = GST_ELEMENT_FLAG_SINK;
++  autodetect->preferred = g_strdup (g_getenv ("AUTOAUDIOSINK_PREFERRED"));
+ 
+   sink->ts_offset = DEFAULT_TS_OFFSET;
+ }
+diff --git a/gst/autodetect/gstautodetect.c b/gst/autodetect/gstautodetect.c
+index 635aee5..22b034c 100644
+--- a/gst/autodetect/gstautodetect.c
++++ b/gst/autodetect/gstautodetect.c
+@@ -99,6 +99,7 @@ gst_auto_detect_dispose (GObject * object)
+   if (self->filter_caps)
+     gst_caps_unref (self->filter_caps);
+   self->filter_caps = NULL;
++  g_clear_pointer (&self->preferred, g_free);
+ 
+   G_OBJECT_CLASS (parent_class)->dispose ((GObject *) self);
+ }
+@@ -272,6 +273,20 @@ gst_auto_detect_find_best (GstAutoDetect * self)
+   GST_LOG_OBJECT (self, "Trying to find usable %s elements ...",
+       self->media_klass_lc);
+ 
++  if (self->preferred && self->preferred[0]) {
++    for (item = list; item != NULL; item = item->next) {
++      GstElementFactory *f = GST_ELEMENT_FACTORY (item->data);
++
++      if (!strcmp (self->preferred, GST_OBJECT_NAME (f))) {
++        GST_DEBUG_OBJECT (self, "Preferred %s", GST_OBJECT_NAME (f));
++
++        list = g_list_delete_link (list, item);
++        list = g_list_prepend (list, f);
++        break;
++      }
++    }
++  }
++
+   for (item = list; item != NULL; item = item->next) {
+     GstElementFactory *f = GST_ELEMENT_FACTORY (item->data);
+     GstElement *el;
+diff --git a/gst/autodetect/gstautodetect.h b/gst/autodetect/gstautodetect.h
+index 3f54c14..e9012e2 100644
+--- a/gst/autodetect/gstautodetect.h
++++ b/gst/autodetect/gstautodetect.h
+@@ -41,6 +41,7 @@ typedef struct _GstAutoDetect {
+   GstBin parent;
+   
+   /* configuration for subclasses */
++  gchar *preferred;
+   const gchar *media_klass; /* Audio/Video/... */
+   GstElementFlags flag; /* GST_ELEMENT_FLAG_{SINK/SOURCE} */
+ 
+diff --git a/gst/autodetect/gstautovideosink.c b/gst/autodetect/gstautovideosink.c
+index b3eaf1f..f8eef97 100644
+--- a/gst/autodetect/gstautovideosink.c
++++ b/gst/autodetect/gstautovideosink.c
+@@ -99,6 +99,7 @@ gst_auto_video_sink_init (GstAutoVideoSink * sink)
+ 
+   autodetect->media_klass = "Video";
+   autodetect->flag = GST_ELEMENT_FLAG_SINK;
++  autodetect->preferred = g_strdup (g_getenv ("AUTOVIDEOSINK_PREFERRED"));
+ 
+   sink->ts_offset = DEFAULT_TS_OFFSET;
+ }

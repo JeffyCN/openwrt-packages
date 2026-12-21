@@ -1,0 +1,50 @@
+From 572ca60a444ee55d93cac537c0be8aaaef5060ef Mon Sep 17 00:00:00 2001
+From: Jeffy Chen <jeffy.chen@rock-chips.com>
+Date: Tue, 15 Dec 2026 17:44:57 +0800
+Subject: [PATCH] filesrc: Fix stopping race in pull mode
+
+Initialize and reset src->fd to -1 (including on start error) instead
+of 0 so a concurrent fill/stop cannot read from or close stdin, and
+guard g_close() with src->fd >= 0.
+
+Upstream: Pending
+Signed-off-by: Jeffy Chen <jeffy.chen@rock-chips.com>
+---
+ plugins/elements/gstfilesrc.c | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/plugins/elements/gstfilesrc.c b/plugins/elements/gstfilesrc.c
+index 7c5712a..caab71e 100644
+--- a/plugins/elements/gstfilesrc.c
++++ b/plugins/elements/gstfilesrc.c
+@@ -191,7 +191,7 @@ static void
+ gst_file_src_init (GstFileSrc * src)
+ {
+   src->filename = NULL;
+-  src->fd = 0;
++  src->fd = -1;
+   src->uri = NULL;
+ 
+   src->is_regular = FALSE;
+@@ -622,6 +622,7 @@ lseek_wonky:
+   }
+ error_close:
+   close (src->fd);
++  src->fd = -1;
+ error_exit:
+   return FALSE;
+ }
+@@ -633,10 +634,11 @@ gst_file_src_stop (GstBaseSrc * basesrc)
+   GstFileSrc *src = GST_FILE_SRC (basesrc);
+ 
+   /* close the file */
+-  g_close (src->fd, NULL);
++  if (src->fd >= 0)
++    g_close (src->fd, NULL);
+ 
+   /* zero out a lot of our state */
+-  src->fd = 0;
++  src->fd = -1;
+   src->is_regular = FALSE;
+ 
+   return TRUE;
