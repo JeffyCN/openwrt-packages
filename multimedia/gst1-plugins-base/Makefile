@@ -228,7 +228,6 @@ endef
 # 4: dependencies on other packages
 define GstBuildLibrary
 
-  GST_DEPENDS += +libgst1$(1)
 
   GST_BASE_LIBS+= $(1)$(if $(5),:$(subst $(space),:,$(5)))
 
@@ -276,7 +275,6 @@ $(eval $(call GstBuildLibrary,video,video,,))
 # 5: dependencies on other packages
 define GstBuildPlugin
 
-  GST_DEPENDS += +gst1-mod-$(1)
 
   GST_BASE_MODULES+= $(1)$(if $(6),:$(subst $(space),:,$(6)))
 
