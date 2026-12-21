@@ -96,6 +96,7 @@ GST_COND_SELECT = -D$(1)=$(if $(CONFIG_PACKAGE_gst1-mod-$(1)),en,dis)abled
 GST_VERSION:=1.0
 
 MESON_ARGS += \
+	$(call GST_COND_SELECT,kms) \
 	$(call GST_COND_SELECT,accurip) \
 	$(call GST_COND_SELECT,adpcmdec) \
 	$(call GST_COND_SELECT,adpcmenc) \
@@ -159,7 +160,7 @@ MESON_ARGS += \
 	-Dy4m=$(if $(CONFIG_PACKAGE_gst1-mod-y4mdec),en,dis)abled \
 	\
 	-Dopencv=disabled \
-	-Dwayland=$(if $(CONFIG_PACKAGE_libgst1gl),en,dis)abled \
+	-Dwayland=$(if $(CONFIG_PACKAGE_libgst1wayland),en,dis)abled \
 	-Dx11=disabled \
 	\
 	-Daom=disabled \
@@ -197,7 +198,6 @@ MESON_ARGS += \
 	-Dgsm=disabled \
 	-Dipcpipeline=disabled \
 	-Diqa=disabled \
-	-Dkms=disabled \
 	-Dladspa=disabled \
 	-Dlibde265=disabled \
 	-Dlv2=disabled \
@@ -337,6 +337,7 @@ $(eval $(call GstBuildLibrary,photography,photography,,))
 $(eval $(call GstBuildLibrary,play,play,,))
 $(eval $(call GstBuildLibrary,player,player,play,))
 $(eval $(call GstBuildLibrary,uridownloader,uridownloader,,))
+$(eval $(call GstBuildLibrary,wayland,wayland client library,allocators video,+libwayland +wayland-protocols))
 $(eval $(call GstBuildLibrary,transcoder,transcoder,,))
 
 # 1: short name
@@ -432,6 +433,8 @@ $(eval $(call GstBuildPlugin,v4l2codecs,V4L2 stateless codecs support,codecs,,))
 $(eval $(call GstBuildPlugin,videofiltersbad,videofiltersbad support,,,))
 $(eval $(call GstBuildPlugin,videoframe_audiolevel,videoframe_audiolevel support,,,))
 $(eval $(call GstBuildPlugin,videoparsersbad,videoparsersbad support,codecparsers,,))
+$(eval $(call GstBuildPlugin,waylandsink,Wayland video sink,video wayland,,+libwayland +gstreamer1-plugins-base))
+$(eval $(call GstBuildPlugin,kms,KMS video sink,video,,+libdrm))
 $(eval $(call GstBuildPlugin,videosignal,videosignal support,,,))
 $(eval $(call GstBuildPlugin,vmnc,vmnc support,,,))
 $(eval $(call GstBuildPlugin,y4mdec,y4mdec support,,,))

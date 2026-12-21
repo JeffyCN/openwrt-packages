@@ -67,7 +67,7 @@ endef
 define Package/gst1-plugins-base
 $(call Package/gstreamer1-base/Default)
   TITLE+= plugins collection (base)
-  DEPENDS+= $(GST_DEPENDS)
+  DEPENDS+= +libgst1allocators +libgst1audio +libgst1tag +libgst1video +libgst1pbutils +gstreamer1-libs
   HIDDEN:=1
 endef
 
@@ -81,7 +81,7 @@ endef
 define Package/gstreamer1-plugins-base
   $(call Package/gstreamer1-base/Default)
   TITLE+= plugins collection (base)
-  DEPENDS:=+ALL:gst1-plugins-base +gstreamer1-libs
+  DEPENDS:=+libgst1allocators +libgst1audio +libgst1tag +libgst1video +libgst1pbutils +gstreamer1-libs
 endef
 
 define Package/gstreamer1-plugins-base/config
@@ -90,7 +90,7 @@ define Package/gstreamer1-plugins-base/config
 
 
     config gst1-plugins-base-all
-      bool "Include all GStreamer base plugins"
+      bool "Include the core GStreamer base libraries"
       select PACKAGE_gst1-plugins-base
 
     comment "Modules"
@@ -139,6 +139,9 @@ MESON_ARGS += \
 	$(call GST_COND_SELECT,encoding) \
 	$(call GST_COND_SELECT,gio) \
 	-Dgl=$(if $(CONFIG_PACKAGE_libgst1gl),en,dis)abled \
+	-Dgl-graphene=disabled \
+	-Dgl_api=gles2 \
+	-Dgl_platform=egl \
 	$(call GST_COND_SELECT,overlaycomposition) \
 	$(call GST_COND_SELECT,pbtypes) \
 	$(call GST_COND_SELECT,playback) \
@@ -257,7 +260,7 @@ $(eval $(call GstBuildLibrary,allocators,allocators,,+libdrm))
 $(eval $(call GstBuildLibrary,app,app,,))
 $(eval $(call GstBuildLibrary,audio,audio,tag,))
 $(eval $(call GstBuildLibrary,fft,FFT,,))
-$(eval $(call GstBuildLibrary,gl,gl,allocators video,+libmesa +libwayland +libgudev,HAVE_MESA))
+$(eval $(call GstBuildLibrary,gl,gl,allocators video,+libmali +libgudev +libwayland,))
 $(eval $(call GstBuildLibrary,pbutils,utils,audio tag video,))
 $(eval $(call GstBuildLibrary,riff,RIFF media,audio tag,,))
 $(eval $(call GstBuildLibrary,rtp,RTP,,))
@@ -311,7 +314,7 @@ $(eval $(call GstBuildPlugin,audiotestsrc,audio test,audio tag controller,,))
 $(eval $(call GstBuildPlugin,compositor,video compositor,video,,))
 $(eval $(call GstBuildPlugin,encoding,encoding plugin,pbutils video,,))
 $(eval $(call GstBuildPlugin,gio,GIO,,,))
-$(eval $(call GstBuildPlugin,opengl,GL,gl controller,,+libgraphene +libjpeg +libpng,HAVE_MESA))
+$(eval $(call GstBuildPlugin,opengl,GL,gl controller,,+libjpeg +libpng,))
 $(eval $(call GstBuildPlugin,overlaycomposition,overlay composition,video,,))
 $(eval $(call GstBuildPlugin,pbtypes,pbtypes,video,,))
 $(eval $(call GstBuildPlugin,playback,playback,pbutils,,))
