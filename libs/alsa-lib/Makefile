@@ -31,7 +31,7 @@ define Package/alsa-lib
   CATEGORY:=Libraries
   TITLE:=ALSA (Advanced Linux Sound Architecture) library
   URL:=https://www.alsa-project.org/
-  DEPENDS:=@AUDIO_SUPPORT +kmod-sound-core +libpthread +librt
+  DEPENDS:=@AUDIO_SUPPORT +libpthread +librt
   LICENSE:=LGPL-2.1-or-later
   LICENSE_FILES:=COPYING
 endef
