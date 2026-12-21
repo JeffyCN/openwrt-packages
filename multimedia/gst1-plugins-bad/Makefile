@@ -8,12 +8,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gst1-plugins-bad
-PKG_VERSION:=1.26.4
+PKG_VERSION:=1.28.10
 PKG_RELEASE:=1
 
 PKG_SOURCE:=gst-plugins-bad-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://gstreamer.freedesktop.org/src/gst-plugins-bad/
-PKG_HASH:=33dba95ed3933b742e4eac22063cdb81e14d54dc4cdd354a0000517273012661
+PKG_HASH:=d1f977b31a955f2e4056bf76e4140aedb6514dd4ac6cf827677053b6778b37ae
 PKG_BUILD_DIR:=$(BUILD_DIR)/gst-plugins-bad-$(PKG_VERSION)
 
 PKG_MAINTAINER:=W. Michael Petullo <mike@flyn.org> \
@@ -157,7 +157,6 @@ MESON_ARGS += \
 	-Dvideoparsers=$(if $(CONFIG_PACKAGE_gst1-mod-videoparsersbad),en,dis)abled \
 	$(call GST_COND_SELECT,videosignal) \
 	$(call GST_COND_SELECT,vmnc) \
-	-Dy4m=$(if $(CONFIG_PACKAGE_gst1-mod-y4mdec),en,dis)abled \
 	\
 	-Dopencv=disabled \
 	-Dwayland=$(if $(CONFIG_PACKAGE_libgst1wayland),en,dis)abled \
@@ -337,7 +336,7 @@ $(eval $(call GstBuildLibrary,photography,photography,,))
 $(eval $(call GstBuildLibrary,play,play,,))
 $(eval $(call GstBuildLibrary,player,player,play,))
 $(eval $(call GstBuildLibrary,uridownloader,uridownloader,,))
-$(eval $(call GstBuildLibrary,wayland,wayland client library,allocators video,+libwayland +wayland-protocols))
+$(eval $(call GstBuildLibrary,wayland,wayland client library,allocators video,+libwayland +wayland-protocols +libdrm))
 $(eval $(call GstBuildLibrary,transcoder,transcoder,,))
 
 # 1: short name
@@ -448,7 +447,6 @@ $(eval $(call GstBuildPlugin,videosignal,videosignal support,,,))
 $(eval $(call GstBuildPlugin,vmnc,vmnc support,,,))
 $(eval $(call GstBuildPlugin,waylandsink,Wayland video sink,video wayland,,+libwayland +gstreamer1-plugins-base))
 $(eval $(call GstBuildPlugin,webp,webp support,,,+libwebp))
-$(eval $(call GstBuildPlugin,y4mdec,y4mdec support,,,))
 
 #$(eval $(call GstBuildPlugin,bz2,bzip2 support,,,+libbz2))
 #$(eval $(call GstBuildPlugin,dataurisrc,dataurisrc support,,,))
